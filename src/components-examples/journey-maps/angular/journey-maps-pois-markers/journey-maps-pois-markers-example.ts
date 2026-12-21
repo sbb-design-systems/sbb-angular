@@ -84,8 +84,6 @@ export class JourneyMapsPoisMarkersExample implements OnInit {
       }),
       pointsOfInterestOptions: this.fb.group({
         categories: [POI_CATEGORIES],
-        environment: ['prod'],
-        includePreview: [false],
         baseInteractivityEnabled: [true],
       }),
       listenerOptions: this.fb.group({

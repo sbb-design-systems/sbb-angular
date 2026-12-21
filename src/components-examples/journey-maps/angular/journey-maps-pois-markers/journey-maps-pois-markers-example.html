@@ -48,13 +48,6 @@
       </li>
 
       <div formGroupName="pointsOfInterestOptions">
-        <sbb-form-field label="POI Environment">
-          <sbb-select formControlName="environment">
-            @for (environment of ['prod', 'int']; track environment) {
-              <sbb-option [value]="environment">{{ environment }}</sbb-option>
-            }
-          </sbb-select>
-        </sbb-form-field>
         <sbb-form-field label="POI Subcategories">
           <sbb-select multiple formControlName="categories">
             @for (category of POI_CATEGORIES; track category) {
@@ -62,7 +55,6 @@
             }
           </sbb-select>
         </sbb-form-field>
-        <sbb-checkbox formControlName="includePreview">Preview-POIs</sbb-checkbox>
         <sbb-checkbox formControlName="baseInteractivityEnabled"
           >Base-POIs interactivity</sbb-checkbox
         >

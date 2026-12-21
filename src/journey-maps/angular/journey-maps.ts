@@ -15,7 +15,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { FeatureCollection, Point } from 'geojson';
-import { LngLatBounds, LngLatLike, Map as MaplibreMap, VectorTileSource } from 'maplibre-gl';
+import { LngLatBounds, LngLatLike, Map as MaplibreMap } from 'maplibre-gl';
 import { ReplaySubject, Subject } from 'rxjs';
 import { debounceTime, delay, switchMap, take, takeUntil } from 'rxjs/operators';
 
@@ -47,7 +47,6 @@ import { SbbMarker } from './model/marker';
 import { sbbBufferTimeOnValue } from './services/bufferTimeOnValue';
 import {
   SBB_BOUNDING_BOX,
-  SBB_JOURNEY_POIS_SOURCE,
   SBB_MAX_ZOOM,
   SBB_MIN_ZOOM,
   SBB_POI_ID_PROPERTY,
@@ -68,7 +67,6 @@ import { SbbMapRailNetworkLayerService } from './services/map/map-rail-network-l
 import { SbbMapRoutesService } from './services/map/map-routes.service';
 import { SbbMapService } from './services/map/map-service';
 import { SbbMapTransferService } from './services/map/map-transfer-service';
-import { SbbMapUrlService } from './services/map/map-url-service';
 import { SbbMapZoneService } from './services/map/map-zone-service';
 import {
   getInvalidJourneyMapsRoutingOptionCombination,
@@ -277,7 +275,6 @@ export class SbbJourneyMaps implements OnInit, AfterViewInit, OnDestroy, OnChang
     private readonly _mapLayerFilterService: SbbMapLayerFilter,
     private readonly _mapOverflowingLabelService: SbbMapOverflowingLabelService,
     private readonly _mapEventUtils: SbbMapEventUtils,
-    private readonly _urlService: SbbMapUrlService,
     private readonly _levelSwitchService: SbbLevelSwitcher,
     private readonly _featureDataStateService: FeatureDataStateService,
     private readonly _mapExtrusionService: SbbMapExtrusionService,
@@ -318,6 +315,10 @@ export class SbbJourneyMaps implements OnInit, AfterViewInit, OnDestroy, OnChang
 
   /**
    * Specify which points of interest categories should be visible in map.
+   *
+   * Remove `environment` and `includePreview` from existing configurations.
+   * These deprecated options are ignored because the tile server no longer provides
+   * separate POI environments or preview POIs.
    */
   @Input()
   get poiOptions(): SbbPointsOfInterestOptions {
@@ -704,38 +705,11 @@ export class SbbJourneyMaps implements OnInit, AfterViewInit, OnDestroy, OnChang
 
     if (changes['poiOptions']) {
       this._executeWhenMapStyleLoaded(() => {
-        const poiEnvironmentChanged =
-          changes['poiOptions'].previousValue?.environment !==
-          changes['poiOptions'].currentValue?.environment;
-        const poiPreviewChanged =
-          changes['poiOptions'].previousValue?.includePreview !==
-          changes['poiOptions'].currentValue?.includePreview;
-        const poiStyleOptionsChanged =
-          !changes['poiOptions'].firstChange && (poiEnvironmentChanged || poiPreviewChanged);
-
-        if (poiStyleOptionsChanged) {
-          // Update POI-Source-URL
-          const currentPoiSource = this._map.getSource(SBB_JOURNEY_POIS_SOURCE) as VectorTileSource;
-          const newPoiSourceUrl = this._urlService.getPoiSourceUrlByOptions(
-            currentPoiSource.url,
-            this.poiOptions,
-          );
-          currentPoiSource.setUrl(newPoiSourceUrl);
-          this._map.once('styledata', () => {
-            this._mapPoiService.updatePoiVisibility(
-              this._map,
-              this._isLevelFilterEnabled(),
-              this.poiOptions,
-            );
-          });
-        } else {
-          // Else load instantly
-          this._mapPoiService.updatePoiVisibility(
-            this._map,
-            this._isLevelFilterEnabled(),
-            this.poiOptions,
-          );
-        }
+        this._mapPoiService.updatePoiVisibility(
+          this._map,
+          this._isLevelFilterEnabled(),
+          this.poiOptions,
+        );
       });
     }
 

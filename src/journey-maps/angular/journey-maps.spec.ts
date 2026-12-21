@@ -1,5 +1,5 @@
 import { HttpClientModule } from '@angular/common/http';
-import { provideCheckNoChangesConfig } from '@angular/core';
+import { provideCheckNoChangesConfig, SimpleChange } from '@angular/core';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Map as MaplibreMap } from 'maplibre-gl';
@@ -43,6 +43,102 @@ describe('JourneyMapsClientComponent#selectedMarkerId', () => {
       doneFn();
     });
     setSelectedMarkerId('work');
+  });
+});
+
+describe('JourneyMapsClientComponent#poiOptions', () => {
+  it('updates categories without reloading the source when obsolete options change', () => {
+    let styleLoaded = () => {};
+    const source = {
+      url: '/data/journey_pois.json',
+      setUrl: jasmine.createSpy('setUrl'),
+      setData: () => {},
+    };
+    const setFilter = jasmine.createSpy('setFilter');
+    const map = {
+      isStyleLoaded: () => false,
+      getStyle: () => ({ layers: [], sources: {} }),
+      getZoom: () => 10,
+      getMinZoom: () => 0,
+      getMaxZoom: () => 22,
+      getCenter: () => ({ lng: 0, lat: 0 }),
+      getBounds: () => ({ toArray: () => [] }),
+      getBearing: () => 0,
+      getPitch: () => 0,
+      isSourceLoaded: () => false,
+      getSource: () => source,
+      getLayer: () => undefined,
+      getFilter: () => undefined,
+      setFilter,
+      setLayoutProperty: () => {},
+      on: (event: string, callback: () => void) => {
+        if (event === 'styledata') {
+          styleLoaded = callback;
+        }
+      },
+      once: () => {},
+      addControl: () => {},
+      resize: () => {},
+      remove: () => {},
+    };
+
+    configureTestingModule();
+    TestBed.overrideProvider(SbbMapInitService, { useValue: { initializeMap: () => of(map) } });
+    TestBed.overrideProvider(SbbMapMarkerService, {
+      useValue: {
+        initStyleData: () => {},
+        updateMarkers: () => {},
+        sources: [],
+        selectMarker: () => {},
+        unselectFeature: () => {},
+        markerCategoryMappings: { get: () => null },
+      },
+    });
+
+    fixture = TestBed.createComponent(SbbJourneyMaps);
+    component = fixture.componentInstance;
+    component.apiKey = 'apiKey';
+    expect(component.poiOptions).toEqual({
+      categories: [],
+      environment: 'prod',
+      includePreview: false,
+      baseInteractivityEnabled: true,
+    });
+    fixture.componentRef.setInput('poiOptions', { categories: [], environment: 'prod' });
+    fixture.detectChanges();
+    styleLoaded();
+    setFilter.calls.reset();
+
+    const updatedOptions = {
+      categories: ['bakery'],
+      environment: 'int',
+      includePreview: true,
+    };
+    fixture.componentRef.setInput('poiOptions', updatedOptions);
+    component.ngOnChanges({
+      poiOptions: new SimpleChange(
+        { categories: [], environment: 'prod', includePreview: false },
+        updatedOptions,
+        false,
+      ),
+    });
+
+    expect(source.setUrl).not.toHaveBeenCalled();
+    expect(setFilter).toHaveBeenCalledWith('journey-pois', [
+      'in',
+      ['get', 'subCategory'],
+      ['literal', ['bakery']],
+    ]);
+    expect(component.poiOptions.environment).toBe('int');
+    expect(component.poiOptions.includePreview).toBeTrue();
+
+    const previewDisabled = { ...updatedOptions, includePreview: false };
+    fixture.componentRef.setInput('poiOptions', previewDisabled);
+    component.ngOnChanges({
+      poiOptions: new SimpleChange(updatedOptions, previewDisabled, false),
+    });
+    expect(source.setUrl).not.toHaveBeenCalled();
+    fixture.destroy();
   });
 });
 

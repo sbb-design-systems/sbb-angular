@@ -176,7 +176,7 @@ export class SbbMapInitService {
 
         // Set POI-Source-URL
         const poiSource = style.sources[SBB_JOURNEY_POIS_SOURCE] as VectorTileSource;
-        poiSource.url = this._urlService.getPoiSourceUrlByOptions(poiSource.url, poiOptions);
+        poiSource.url = this._urlService.normalizePoiSourceUrl(poiSource.url);
 
         return style;
       }),
