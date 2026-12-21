@@ -95,7 +95,7 @@ export class SbbMapPoiService {
     [poiLayerTypes.PIN.defaultLayer, poiLayerTypes.PIN.interactiveLayer]
       .flat()
       .forEach((layerId) => {
-        this._updateCategoryFilter(map, layerId, poiOptions, 'replace');
+        this._updateCategoryFilter(map, layerId, poiOptions, 'pin');
         this._setMapLayerVisibility(map, layerId, poiPinLayerVisible);
       });
 
@@ -155,21 +155,71 @@ export class SbbMapPoiService {
     map: MaplibreMap,
     poiLayerId: string,
     poiOptions: SbbPointsOfInterestOptions | undefined,
-    updateType: 'replace' | 'update',
+    updateType: 'replace' | 'update' | 'pin',
     exclude?: boolean,
   ): void {
     try {
       const currentFilter = map.getFilter(poiLayerId) ?? undefined;
-      const newFilter = this._calculateCategoryFilter(
-        currentFilter,
-        poiOptions?.categories,
-        updateType,
-        exclude,
-      ) as FilterSpecification;
+      const newFilter =
+        updateType === 'pin'
+          ? this._calculatePinCategoryFilter(currentFilter, poiOptions?.categories)
+          : (this._calculateCategoryFilter(
+              currentFilter,
+              poiOptions?.categories,
+              updateType,
+              exclude,
+            ) as FilterSpecification);
       map.setFilter(poiLayerId, newFilter);
     } catch (e) {
       console.error('Failed to set new layer filter', poiLayerId, e);
     }
+  }
+
+  private _calculatePinCategoryFilter(
+    currentFilter: FilterSpecification | undefined,
+    categories: SbbPointsOfInterestCategoryType[] | undefined,
+  ): FilterSpecification | null {
+    const categoryFilter = categories?.length
+      ? (this._getCategoryExpressionDef([
+          ['get', this.poiSubCategoryFieldName],
+          ['literal', categories],
+        ]) as FilterSpecification)
+      : undefined;
+    const hasCurrentFilter = currentFilter !== null && currentFilter !== undefined;
+    const filters = !hasCurrentFilter
+      ? []
+      : Array.isArray(currentFilter) && currentFilter[0] === 'all'
+        ? currentFilter.slice(1).filter((filter) => !this._isPoiCategoryFilter(filter))
+        : this._isPoiCategoryFilter(currentFilter)
+          ? []
+          : [currentFilter];
+
+    if (categoryFilter) {
+      filters.push(categoryFilter);
+    }
+
+    return filters.length > 1
+      ? (['all', ...filters] as FilterSpecification)
+      : ((filters[0] as FilterSpecification | undefined) ?? null);
+  }
+
+  private _isPoiCategoryFilter(filter: any): boolean {
+    if (!Array.isArray(filter) || filter[0] !== 'in' || filter.length !== 3) {
+      return false;
+    }
+
+    const [, field, values] = filter;
+    const isLegacyStyleCategory = field === this.poiSubCategoryFieldName && values === 'park_rail';
+    const isModernCategory =
+      Array.isArray(field) &&
+      field.length === 2 &&
+      field[0] === 'get' &&
+      field[1] === this.poiSubCategoryFieldName &&
+      Array.isArray(values) &&
+      values.length === 2 &&
+      values[0] === 'literal' &&
+      Array.isArray(values[1]);
+    return isLegacyStyleCategory || isModernCategory;
   }
 
   private _setMapLayerVisibility(map: MaplibreMap, poiLayerId: string, isVisible: boolean): void {
