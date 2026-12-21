@@ -136,8 +136,6 @@ export class JourneyMapsFeatureTypesExample implements OnInit {
       }),
       pointsOfInterestOptions: this.fb.group({
         categories: [POI_CATEGORIES],
-        environment: ['prod'],
-        includePreview: [false],
       }),
       listenerOptions: this.fb.group({
         MARKER: this.fb.group({

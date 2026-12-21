@@ -285,9 +285,15 @@ export type SbbTemplateType = TemplateRef<any> | string;
 export interface SbbPointsOfInterestOptions {
   /** Configure a list of points of interest categories visible on the map as a marker. */
   categories: SbbPointsOfInterestCategoryType[];
-  /** Configure the environment from which to get the points of interest from ('prod' or 'int. default = 'prod'). */
+  /**
+   * @deprecated The tile server no longer provides separate POI environments.
+   * This option is ignored and can be removed.
+   */
   environment?: SbbPointsOfInterestEnvironmentType;
-  /** Configure whether to include preview-points-of-interest or not */
+  /**
+   * @deprecated The tile server no longer provides preview POIs.
+   * This option is ignored and can be removed.
+   */
   includePreview?: boolean;
   /**
    * Configure the interactivity for base points of interest (POIs) on the map, allowing mouse and touch interactions, and selections.
@@ -443,4 +449,5 @@ export type SbbPointsOfInterestCategoryType =
   | 'water_park'
   | 'zoo';
 
+/** @deprecated Separate POI environments are no longer provided by the tile server. */
 export type SbbPointsOfInterestEnvironmentType = 'prod' | 'int';
