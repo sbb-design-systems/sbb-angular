@@ -21,6 +21,12 @@ import {
 
 import { isV3Style } from './util/style-version-lookup';
 
+/**
+ * Category used by the initial filter of the pin layer in the legacy style,
+ * which is `['in', 'subCategory', 'park_rail']`.
+ */
+const LEGACY_STYLE_DEFAULT_CATEGORY = 'park_rail';
+
 type PoiLayerType = {
   [key in 'PIN' | 'SQUARE_2D' | 'SQUARE_3D' | 'LEGACY' | 'CIRCLE_2D' | 'CIRCLE_3D']: {
     defaultLayer: string[];
@@ -95,7 +101,7 @@ export class SbbMapPoiService {
     [poiLayerTypes.PIN.defaultLayer, poiLayerTypes.PIN.interactiveLayer]
       .flat()
       .forEach((layerId) => {
-        this._updateCategoryFilter(map, layerId, poiOptions, 'replace');
+        this._updateCategoryFilter(map, layerId, poiOptions, 'pin');
         this._setMapLayerVisibility(map, layerId, poiPinLayerVisible);
       });
 
@@ -155,21 +161,94 @@ export class SbbMapPoiService {
     map: MaplibreMap,
     poiLayerId: string,
     poiOptions: SbbPointsOfInterestOptions | undefined,
-    updateType: 'replace' | 'update',
+    updateType: 'replace' | 'update' | 'pin',
     exclude?: boolean,
   ): void {
     try {
       const currentFilter = map.getFilter(poiLayerId) ?? undefined;
-      const newFilter = this._calculateCategoryFilter(
-        currentFilter,
-        poiOptions?.categories,
-        updateType,
-        exclude,
-      ) as FilterSpecification;
+      const newFilter =
+        updateType === 'pin'
+          ? this._calculatePinCategoryFilter(currentFilter, poiOptions?.categories)
+          : (this._calculateCategoryFilter(
+              currentFilter,
+              poiOptions?.categories,
+              updateType,
+              exclude,
+            ) as FilterSpecification);
       map.setFilter(poiLayerId, newFilter);
     } catch (e) {
       console.error('Failed to set new layer filter', poiLayerId, e);
     }
+  }
+
+  /**
+   * Computes the filter of a pin layer after a category update.
+   *
+   * Why: hosts (e.g. the Webshop) set their own filters on the pin layers, so the previous
+   * category condition must be replaced while every other host condition is kept. Overwriting
+   * the whole filter would drop the host's conditions.
+   *
+   * Known limitations:
+   * - Only the root filter and the direct children of a top-level `all` are inspected.
+   * - `any` and negation groups are opaque: a category condition inside them is not replaced.
+   * - A host condition that looks exactly like the SDK category condition is replaced.
+   * - Host filters in legacy MapLibre syntax (e.g. `['==', 'floor', 1]`) are not supported.
+   *   MapLibre rejects the combined filter (legacy and expression syntax cannot be mixed), so
+   *   the layer filter stays unchanged.
+   */
+  private _calculatePinCategoryFilter(
+    currentFilter: FilterSpecification | undefined,
+    categories: SbbPointsOfInterestCategoryType[] | undefined,
+  ): FilterSpecification | null {
+    const categoryFilter = categories?.length
+      ? (this._getCategoryExpressionDef([
+          ['get', this.poiSubCategoryFieldName],
+          ['literal', categories],
+        ]) as FilterSpecification)
+      : undefined;
+    const hasCurrentFilter = currentFilter !== null && currentFilter !== undefined;
+    const filters = !hasCurrentFilter
+      ? []
+      : Array.isArray(currentFilter) && currentFilter[0] === 'all'
+        ? currentFilter.slice(1).filter((filter) => !this._isPoiCategoryFilter(filter))
+        : this._isPoiCategoryFilter(currentFilter)
+          ? []
+          : [currentFilter];
+
+    if (categoryFilter) {
+      filters.push(categoryFilter);
+    }
+
+    return filters.length > 1
+      ? (['all', ...filters] as FilterSpecification)
+      : ((filters[0] as FilterSpecification | undefined) ?? null);
+  }
+
+  /**
+   * Tells whether a filter condition is a category condition managed by the SDK, so that it can
+   * be replaced instead of duplicated.
+   *
+   * Why: the category condition has two shapes. The style ships the legacy one as the initial
+   * filter of the pin layer, and this service writes the expression one on every update.
+   */
+  private _isPoiCategoryFilter(filter: any): boolean {
+    if (!Array.isArray(filter) || filter[0] !== 'in' || filter.length !== 3) {
+      return false;
+    }
+
+    const [, field, values] = filter;
+    const isLegacyStyleCategory =
+      field === this.poiSubCategoryFieldName && values === LEGACY_STYLE_DEFAULT_CATEGORY;
+    const isModernCategory =
+      Array.isArray(field) &&
+      field.length === 2 &&
+      field[0] === 'get' &&
+      field[1] === this.poiSubCategoryFieldName &&
+      Array.isArray(values) &&
+      values.length === 2 &&
+      values[0] === 'literal' &&
+      Array.isArray(values[1]);
+    return isLegacyStyleCategory || isModernCategory;
   }
 
   private _setMapLayerVisibility(map: MaplibreMap, poiLayerId: string, isVisible: boolean): void {
