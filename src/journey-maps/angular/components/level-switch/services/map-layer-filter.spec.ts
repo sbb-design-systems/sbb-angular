@@ -11,16 +11,21 @@ describe('MapLayerFilterService#pinLayers', () => {
   ];
   let service: SbbMapLayerFilter;
   let filters: Map<string, any>;
+  let visibility: Map<string, string>;
 
   beforeEach(() => {
     service = new SbbMapLayerFilter();
   });
 
   // Filters as delivered by the current sbbmaps_bright style.
-  function setupMap(initialFilters: Record<string, any>, layerIds = pinLayerIds): void {
+  function setupMap(initialFilters: Record<string, any>, layerIds = pinLayerIds): any {
     filters = new Map(Object.entries(initialFilters));
-    service.setMap({
-      getStyle: () => ({ layers: layerIds.map((id) => ({ id, type: 'symbol' })) }),
+    visibility = new Map();
+    const map = {
+      getStyle: () => ({
+        layers: layerIds.map((id) => ({ id, type: 'symbol' })),
+        sources: {},
+      }),
       getFilter: (layerId: string) => filters.get(layerId),
       setFilter: (layerId: string, filter: any) => {
         if (!layerIds.includes(layerId)) {
@@ -28,22 +33,29 @@ describe('MapLayerFilterService#pinLayers', () => {
         }
         filters.set(layerId, filter);
       },
+      setLayoutProperty: (layerId: string, _: string, value: string) =>
+        visibility.set(layerId, value),
       getLayer: () => undefined,
-    } as any);
+    } as any;
+    service.setMap(map);
+    return map;
   }
 
-  it('should add the level condition to pin layers without or with only a legacy category filter', () => {
+  it('should replace the legacy style category filter by the level condition', () => {
     setupMap({
       'journey-pois-first': ['in', 'subCategory', 'park_rail'],
       'journey-pois-first-hover': undefined,
     });
     service.setLevelFilter(0);
-    expect(filters.get('journey-pois-first')).toEqual([
-      'all',
-      ['in', 'subCategory', 'park_rail'],
-      levelFilter(0),
-    ]);
+    expect(filters.get('journey-pois-first')).toEqual(levelFilter(0));
     expect(filters.get('journey-pois-first-hover')).toEqual(levelFilter(0));
+  });
+
+  it('should not recognize a non-numeric level value as the SDK level condition', () => {
+    const foreign = ['==', ['case', ['has', 'level'], ['get', 'level'], 0], 'x'];
+    setupMap({ 'journey-pois-first': foreign, 'journey-pois-first-hover': undefined });
+    service.setLevelFilter(1);
+    expect(filters.get('journey-pois-first')).toEqual(['all', foreign, levelFilter(1)]);
   });
 
   it('should replace only the level condition and keep category and host conditions', () => {
@@ -84,7 +96,7 @@ describe('MapLayerFilterService#pinLayers', () => {
     expect(filters.has('journey-pois-first-hover')).toBeFalse();
   });
 
-  it('should keep both the level and the category conditions across alternating updates', () => {
+  it('should keep the level and category conditions across alternating updates', () => {
     const poiLayerIds = [
       ...pinLayerIds,
       'journey-pois-second-2d',
@@ -94,23 +106,13 @@ describe('MapLayerFilterService#pinLayers', () => {
       'journey-pois-third-2d',
       'journey-pois-third-lvl',
     ];
-    setupMap(
+    const map = setupMap(
       {
         'journey-pois-first': ['in', 'subCategory', 'park_rail'],
         'journey-pois-first-hover': undefined,
       },
       poiLayerIds,
     );
-    const visibility = new Map<string, string>();
-    const map = {
-      getStyle: () => ({ layers: poiLayerIds.map((id) => ({ id, type: 'symbol' })), sources: {} }),
-      getFilter: (layerId: string) => filters.get(layerId),
-      setFilter: (layerId: string, filter: any) => filters.set(layerId, filter),
-      setLayoutProperty: (layerId: string, _: string, value: string) =>
-        visibility.set(layerId, value),
-      getLayer: () => undefined,
-    } as any;
-    service.setMap(map);
     const poiService = new SbbMapPoiService();
     const categoryFilter = (...categories: string[]) => [
       'in',

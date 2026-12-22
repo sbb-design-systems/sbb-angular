@@ -6,6 +6,7 @@ import { Map as MaplibreMap, Style } from 'maplibre-gl';
 import { asyncScheduler, Observable, of, scheduled } from 'rxjs';
 
 import { SbbLevelSwitcher } from './components/level-switch/services/level-switcher';
+import { SbbMapLayerFilter } from './components/level-switch/services/map-layer-filter';
 import { SbbJourneyMaps } from './journey-maps';
 import { SbbJourneyMapsModule } from './journey-maps.module';
 import { SbbMarker } from './model/marker';
@@ -223,6 +224,25 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
         ]),
       ),
     );
+  });
+
+  it('should apply the level condition on both pin layers of a validating style', async () => {
+    const { style, errors } = await setupValidatingStyle();
+    const levelFilter = ['==', ['case', ['has', 'level'], ['get', 'level'], 0], 1];
+    const layerFilter = new SbbMapLayerFilter();
+    layerFilter.setMap({
+      getStyle: () => ({ layers: style.serialize()?.layers }),
+      getFilter: (layerId: string) => style.getFilter(layerId),
+      setFilter: (layerId: string, filter: any) => style.setFilter(layerId, filter),
+      getLayer: () => undefined,
+    } as unknown as MaplibreMap);
+
+    layerFilter.setLevelFilter(1);
+
+    ['journey-pois-first', 'journey-pois-first-hover'].forEach((layer) =>
+      expect(JSON.stringify(style.getFilter(layer))).toBe(JSON.stringify(levelFilter)),
+    );
+    expect(errors).toEqual([]);
   });
 
   it('should keep Webshop filters on both pin layers after a delayed update', async () => {

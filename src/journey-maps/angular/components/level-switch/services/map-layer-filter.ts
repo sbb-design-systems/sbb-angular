@@ -2,15 +2,25 @@ import { Injectable } from '@angular/core';
 import { FilterSpecification, Map as MaplibreMap } from 'maplibre-gl';
 
 import { SBB_POI_FIRST_HOVER_LAYER, SBB_POI_FIRST_LAYER } from '../../../services/constants';
-import { replaceFilterCondition } from '../../../services/map/util/filter-condition-util';
+import {
+  isLegacyStyleCategoryCondition,
+  replaceFilterCondition,
+} from '../../../services/map/util/filter-condition-util';
 
-/** Recognizes `['==', ['case', ['has', 'level'], ['get', 'level'], 0], <level>]`. */
-const isPoiLevelCondition = (condition: any): boolean =>
-  Array.isArray(condition) &&
-  condition.length === 3 &&
-  condition[0] === '==' &&
-  typeof condition[2] === 'number' &&
-  JSON.stringify(condition[1]) === '["case",["has","level"],["get","level"],0]';
+const POI_LEVEL_EXPRESSION = ['case', ['has', 'level'], ['get', 'level'], 0] as const;
+
+/** Builds `['==', ['case', ['has', 'level'], ['get', 'level'], 0], <level>]`. */
+const buildPoiLevelCondition = (level: number): FilterSpecification =>
+  ['==', POI_LEVEL_EXPRESSION, level] as unknown as FilterSpecification;
+
+/** Recognizes the condition created by {@link buildPoiLevelCondition} for any numeric level. */
+const isPoiLevelCondition = (condition: unknown): boolean => {
+  if (!Array.isArray(condition) || condition.length !== 3 || typeof condition[2] !== 'number') {
+    return false;
+  }
+  const template = buildPoiLevelCondition(condition[2]) as unknown[];
+  return JSON.stringify(condition) === JSON.stringify(template);
+};
 
 @Injectable()
 export class SbbMapLayerFilter {
@@ -49,22 +59,21 @@ export class SbbMapLayerFilter {
   /**
    * The highlighted pin layers are not marked as level layers in the style
    * and do not contain a level condition. Add or replace it explicitly.
+   * The style's legacy category condition is removed too: a legacy-syntax child would turn the
+   * combined `all` filter into a legacy filter that rejects the level expression.
    */
   private _setPinLayersLevelFilter(level: number): void {
     const existingLayerIds = this._map.getStyle().layers?.map((layer) => layer.id) ?? [];
     [SBB_POI_FIRST_LAYER, SBB_POI_FIRST_HOVER_LAYER]
       .filter((layerId) => existingLayerIds.includes(layerId))
       .forEach((layerId) => {
-        try {
-          const newFilter = replaceFilterCondition(
-            this._map.getFilter(layerId) ?? undefined,
-            isPoiLevelCondition,
-            ['==', ['case', ['has', 'level'], ['get', 'level'], 0], level],
-          );
-          this._map.setFilter(layerId, newFilter);
-        } catch (e) {
-          console.error('Failed to set new layer filter', layerId, e);
-        }
+        const newFilter = replaceFilterCondition(
+          this._map.getFilter(layerId) ?? undefined,
+          (condition) =>
+            isPoiLevelCondition(condition) || isLegacyStyleCategoryCondition(condition),
+          buildPoiLevelCondition(level),
+        );
+        this._map.setFilter(layerId, newFilter);
       });
   }
 

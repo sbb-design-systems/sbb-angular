@@ -19,14 +19,11 @@ import {
   SBB_POI_THIRD_3D_LAYER,
 } from '../constants';
 
-import { replaceFilterCondition } from './util/filter-condition-util';
+import {
+  isLegacyStyleCategoryCondition,
+  replaceFilterCondition,
+} from './util/filter-condition-util';
 import { isV3Style } from './util/style-version-lookup';
-
-/**
- * Category used by the initial filter of the pin layer in the legacy style,
- * which is `['in', 'subCategory', 'park_rail']`.
- */
-const LEGACY_STYLE_DEFAULT_CATEGORY = 'park_rail';
 
 type PoiLayerType = {
   [key in 'PIN' | 'SQUARE_2D' | 'SQUARE_3D' | 'LEGACY' | 'CIRCLE_2D' | 'CIRCLE_3D']: {
@@ -227,8 +224,7 @@ export class SbbMapPoiService {
     }
 
     const [, field, values] = filter;
-    const isLegacyStyleCategory =
-      field === this.poiSubCategoryFieldName && values === LEGACY_STYLE_DEFAULT_CATEGORY;
+    const isLegacyStyleCategory = isLegacyStyleCategoryCondition(filter);
     const isModernCategory =
       Array.isArray(field) &&
       field.length === 2 &&
