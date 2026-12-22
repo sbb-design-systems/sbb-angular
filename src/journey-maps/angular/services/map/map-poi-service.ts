@@ -19,13 +19,11 @@ import {
   SBB_POI_THIRD_3D_LAYER,
 } from '../constants';
 
+import {
+  isLegacyStyleCategoryCondition,
+  replaceFilterCondition,
+} from './util/filter-condition-util';
 import { isV3Style } from './util/style-version-lookup';
-
-/**
- * Category used by the initial filter of the pin layer in the legacy style,
- * which is `['in', 'subCategory', 'park_rail']`.
- */
-const LEGACY_STYLE_DEFAULT_CATEGORY = 'park_rail';
 
 type PoiLayerType = {
   [key in 'PIN' | 'SQUARE_2D' | 'SQUARE_3D' | 'LEGACY' | 'CIRCLE_2D' | 'CIRCLE_3D']: {
@@ -206,22 +204,11 @@ export class SbbMapPoiService {
           ['literal', categories],
         ]) as FilterSpecification)
       : undefined;
-    const hasCurrentFilter = currentFilter !== null && currentFilter !== undefined;
-    const filters = !hasCurrentFilter
-      ? []
-      : Array.isArray(currentFilter) && currentFilter[0] === 'all'
-        ? currentFilter.slice(1).filter((filter) => !this._isPoiCategoryFilter(filter))
-        : this._isPoiCategoryFilter(currentFilter)
-          ? []
-          : [currentFilter];
-
-    if (categoryFilter) {
-      filters.push(categoryFilter);
-    }
-
-    return filters.length > 1
-      ? (['all', ...filters] as FilterSpecification)
-      : ((filters[0] as FilterSpecification | undefined) ?? null);
+    return replaceFilterCondition(
+      currentFilter,
+      (condition) => this._isPoiCategoryFilter(condition),
+      categoryFilter,
+    );
   }
 
   /**
@@ -237,8 +224,7 @@ export class SbbMapPoiService {
     }
 
     const [, field, values] = filter;
-    const isLegacyStyleCategory =
-      field === this.poiSubCategoryFieldName && values === LEGACY_STYLE_DEFAULT_CATEGORY;
+    const isLegacyStyleCategory = isLegacyStyleCategoryCondition(filter);
     const isModernCategory =
       Array.isArray(field) &&
       field.length === 2 &&

@@ -1,6 +1,27 @@
 import { Injectable } from '@angular/core';
 import { FilterSpecification, Map as MaplibreMap } from 'maplibre-gl';
 
+import { SBB_POI_FIRST_HOVER_LAYER, SBB_POI_FIRST_LAYER } from '../../../services/constants';
+import {
+  isLegacyStyleCategoryCondition,
+  replaceFilterCondition,
+} from '../../../services/map/util/filter-condition-util';
+
+const POI_LEVEL_EXPRESSION = ['case', ['has', 'level'], ['get', 'level'], 0] as const;
+
+/** Builds `['==', ['case', ['has', 'level'], ['get', 'level'], 0], <level>]`. */
+const buildPoiLevelCondition = (level: number): FilterSpecification =>
+  ['==', POI_LEVEL_EXPRESSION, level] as unknown as FilterSpecification;
+
+/** Recognizes the condition created by {@link buildPoiLevelCondition} for any numeric level. */
+const isPoiLevelCondition = (condition: unknown): boolean => {
+  if (!Array.isArray(condition) || condition.length !== 3 || typeof condition[2] !== 'number') {
+    return false;
+  }
+  const template = buildPoiLevelCondition(condition[2]) as unknown[];
+  return JSON.stringify(condition) === JSON.stringify(template);
+};
+
 @Injectable()
 export class SbbMapLayerFilter {
   private _map!: MaplibreMap;
@@ -32,6 +53,29 @@ export class SbbMapLayerFilter {
     });
 
     this._setLayerVisibility('rokas_background_mask', level < 0);
+  }
+
+  /**
+   * The highlighted pin layers are not marked as level layers in the style
+   * and do not contain a level condition. In 3D mode (`level` is a number) the level condition is
+   * added or replaced. In 2D mode (`level` is `undefined`) the SDK level condition is removed, so
+   * the pins show all levels like the 2D POI layers. Host and category conditions are kept.
+   * The style's legacy category condition is removed in both cases: a legacy-syntax child would
+   * turn the combined `all` filter into a legacy filter that rejects the level expression.
+   */
+  setPinLevelFilter(level: number | undefined): void {
+    const existingLayerIds = this._map.getStyle().layers?.map((layer) => layer.id) ?? [];
+    [SBB_POI_FIRST_LAYER, SBB_POI_FIRST_HOVER_LAYER]
+      .filter((layerId) => existingLayerIds.includes(layerId))
+      .forEach((layerId) => {
+        const newFilter = replaceFilterCondition(
+          this._map.getFilter(layerId) ?? undefined,
+          (condition) =>
+            isPoiLevelCondition(condition) || isLegacyStyleCategoryCondition(condition),
+          level === undefined ? undefined : buildPoiLevelCondition(level),
+        );
+        this._map.setFilter(layerId, newFilter);
+      });
   }
 
   private _calculateLayerFilter(

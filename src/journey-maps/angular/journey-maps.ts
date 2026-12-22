@@ -1230,6 +1230,9 @@ export class SbbJourneyMaps implements OnInit, AfterViewInit, OnDestroy, OnChang
         showGreyout ? 'visible' : 'none',
       );
       this._mapPoiService.updatePoiVisibility(this._map, show3D, this.poiOptions);
+      this._mapLayerFilterService.setPinLevelFilter(
+        show3D ? this._levelSwitchService.selectedLevel : undefined,
+      );
     }
   }
 
