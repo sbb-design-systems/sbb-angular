@@ -14,6 +14,7 @@ import { SbbMapMarkerService } from './services/map/map-marker-service';
 
 let component: SbbJourneyMaps;
 let fixture: ComponentFixture<SbbJourneyMaps>;
+let validatingStyle: Style | undefined;
 
 describe('JourneyMapsClientComponent#selectedMarkerId', () => {
   beforeEach(() => {
@@ -48,7 +49,12 @@ describe('JourneyMapsClientComponent#selectedMarkerId', () => {
 });
 
 describe('JourneyMapsClientComponent#poiPinFilters', () => {
-  it('should replace the initial legacy pin category and set the modern category on hover', async () => {
+  afterEach(() => {
+    validatingStyle?._remove();
+    validatingStyle = undefined;
+  });
+
+  it('should replace the legacy pin category and set the modern one on hover', async () => {
     const { style, errors } = await setupValidatingStyle();
     const map = setupPoiMap(style);
     const layers = ['journey-pois-first', 'journey-pois-first-hover'];
@@ -62,7 +68,56 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
       expect(JSON.stringify(map.getFilter(layer))).toBe(JSON.stringify(categoryFilter)),
     );
     expect(errors).toEqual([]);
-    style._remove();
+  });
+
+  it('should replace a legacy category in a top-level all and keep the host', () => {
+    const map = setupPoiMap();
+    const hostCondition = ['==', ['get', 'floor'], 2];
+    map.setFilter('journey-pois-first', [
+      'all',
+      ['in', 'subCategory', 'park_rail'],
+      hostCondition,
+    ] as any);
+
+    setPoiOptions({ categories: ['atm'] });
+
+    expect(JSON.stringify(map.getFilter('journey-pois-first'))).toBe(
+      JSON.stringify(['all', hostCondition, ['in', ['get', 'subCategory'], ['literal', ['atm']]]]),
+    );
+  });
+
+  it('should collapse an all of only categories to the new one or to null', () => {
+    const map = setupPoiMap();
+    const oldCategory = ['in', ['get', 'subCategory'], ['literal', ['bakery']]];
+    map.setFilter('journey-pois-first', [
+      'all',
+      ['in', 'subCategory', 'park_rail'],
+      oldCategory,
+    ] as any);
+
+    setPoiOptions({ categories: ['atm'] });
+    expect(JSON.stringify(map.getFilter('journey-pois-first'))).toBe(
+      JSON.stringify(['in', ['get', 'subCategory'], ['literal', ['atm']]]),
+    );
+
+    map.setFilter('journey-pois-first', ['all', oldCategory] as any);
+    setPoiOptions({ categories: [] });
+    expect(map.getFilter('journey-pois-first') ?? null).toBeNull();
+  });
+
+  it('should keep a legacy-syntax host filter as the combined one is invalid', async () => {
+    const { style, errors } = await setupValidatingStyle();
+    const map = setupPoiMap(style);
+    const legacyHostFilter = ['==', 'floor', 1];
+    map.setFilter('journey-pois-first', legacyHostFilter as any);
+    expect(errors).toEqual([]);
+
+    setPoiOptions({ categories: ['atm'] });
+
+    expect(JSON.stringify(map.getFilter('journey-pois-first'))).toBe(
+      JSON.stringify(legacyHostFilter),
+    );
+    expect(errors.length).toBeGreaterThan(0);
   });
 
   it('should preserve modern host expressions and replace only generated categories', async () => {
@@ -97,7 +152,6 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
       );
     }
     expect(errors).toEqual([]);
-    style._remove();
   });
 
   it('should keep host filters during empty, missing and re-selected categories', () => {
@@ -140,7 +194,7 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
     expect(map.getVisibility('journey-pois-first-hover')).toBe('visible');
   });
 
-  it('should preserve Webshop filters on both pin layers after a delayed POI style update', async () => {
+  it('should keep Webshop filters on both pin layers after a delayed update', async () => {
     const { style, errors } = await setupValidatingStyle();
     const map = setupPoiMap(style);
     const layers = ['journey-pois-first', 'journey-pois-first-hover'];
@@ -150,7 +204,9 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
     const webshopFilter = ['all', categoryFilter, levelFilter];
     const initialOptions = { categories, environment: 'prod' };
 
+    let mapReadyCount = 0;
     component.mapReady.subscribe((readyMap) => {
+      mapReadyCount++;
       setPoiOptions(initialOptions);
       layers.forEach((layer) => readyMap.setFilter(layer, webshopFilter as any));
 
@@ -162,12 +218,12 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
 
     map.triggerOnceStyleData();
 
+    expect(mapReadyCount).toBe(1);
     const updatedFilter = ['all', levelFilter, categoryFilter];
     layers.forEach((layer) =>
       expect(JSON.stringify(map.getFilter(layer))).toBe(JSON.stringify(updatedFilter)),
     );
     expect(errors).toEqual([]);
-    style._remove();
   });
 });
 
@@ -299,6 +355,7 @@ const setupValidatingStyle = async (): Promise<{ style: Style; errors: Error[] }
     setTerrain: () => {},
     getTerrain: () => null,
   } as unknown as MaplibreMap);
+  validatingStyle = style;
   const errors: Error[] = [];
   style.on('error', (event) => errors.push(event.error));
   const loaded = new Promise<void>((resolve) => style.once('style.load', () => resolve()));

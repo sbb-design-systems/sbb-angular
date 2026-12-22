@@ -21,6 +21,12 @@ import {
 
 import { isV3Style } from './util/style-version-lookup';
 
+/**
+ * Category used by the initial filter of the pin layer in the legacy style,
+ * which is `['in', 'subCategory', 'park_rail']`.
+ */
+const LEGACY_STYLE_DEFAULT_CATEGORY = 'park_rail';
+
 type PoiLayerType = {
   [key in 'PIN' | 'SQUARE_2D' | 'SQUARE_3D' | 'LEGACY' | 'CIRCLE_2D' | 'CIRCLE_3D']: {
     defaultLayer: string[];
@@ -175,6 +181,21 @@ export class SbbMapPoiService {
     }
   }
 
+  /**
+   * Computes the filter of a pin layer after a category update.
+   *
+   * Why: hosts (e.g. the Webshop) set their own filters on the pin layers, so the previous
+   * category condition must be replaced while every other host condition is kept. Overwriting
+   * the whole filter would drop the host's conditions.
+   *
+   * Known limitations:
+   * - Only the root filter and the direct children of a top-level `all` are inspected.
+   * - `any` and negation groups are opaque: a category condition inside them is not replaced.
+   * - A host condition that looks exactly like the SDK category condition is replaced.
+   * - Host filters in legacy MapLibre syntax (e.g. `['==', 'floor', 1]`) are not supported.
+   *   MapLibre rejects the combined filter (legacy and expression syntax cannot be mixed), so
+   *   the layer filter stays unchanged.
+   */
   private _calculatePinCategoryFilter(
     currentFilter: FilterSpecification | undefined,
     categories: SbbPointsOfInterestCategoryType[] | undefined,
@@ -203,13 +224,21 @@ export class SbbMapPoiService {
       : ((filters[0] as FilterSpecification | undefined) ?? null);
   }
 
+  /**
+   * Tells whether a filter condition is a category condition managed by the SDK, so that it can
+   * be replaced instead of duplicated.
+   *
+   * Why: the category condition has two shapes. The style ships the legacy one as the initial
+   * filter of the pin layer, and this service writes the expression one on every update.
+   */
   private _isPoiCategoryFilter(filter: any): boolean {
     if (!Array.isArray(filter) || filter[0] !== 'in' || filter.length !== 3) {
       return false;
     }
 
     const [, field, values] = filter;
-    const isLegacyStyleCategory = field === this.poiSubCategoryFieldName && values === 'park_rail';
+    const isLegacyStyleCategory =
+      field === this.poiSubCategoryFieldName && values === LEGACY_STYLE_DEFAULT_CATEGORY;
     const isModernCategory =
       Array.isArray(field) &&
       field.length === 2 &&
