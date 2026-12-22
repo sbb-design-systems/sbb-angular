@@ -46,7 +46,7 @@ describe('MapLayerFilterService#pinLayers', () => {
       'journey-pois-first': ['in', 'subCategory', 'park_rail'],
       'journey-pois-first-hover': undefined,
     });
-    service.setLevelFilter(0);
+    service.setPinLevelFilter(0);
     expect(filters.get('journey-pois-first')).toEqual(levelFilter(0));
     expect(filters.get('journey-pois-first-hover')).toEqual(levelFilter(0));
   });
@@ -54,7 +54,7 @@ describe('MapLayerFilterService#pinLayers', () => {
   it('should not recognize a non-numeric level value as the SDK level condition', () => {
     const foreign = ['==', ['case', ['has', 'level'], ['get', 'level'], 0], 'x'];
     setupMap({ 'journey-pois-first': foreign, 'journey-pois-first-hover': undefined });
-    service.setLevelFilter(1);
+    service.setPinLevelFilter(1);
     expect(filters.get('journey-pois-first')).toEqual(['all', foreign, levelFilter(1)]);
   });
 
@@ -65,8 +65,8 @@ describe('MapLayerFilterService#pinLayers', () => {
       'journey-pois-first': ['all', host, category, levelFilter(0)],
       'journey-pois-first-hover': category,
     });
-    service.setLevelFilter(-1);
-    service.setLevelFilter(2);
+    service.setPinLevelFilter(-1);
+    service.setPinLevelFilter(2);
     expect(filters.get('journey-pois-first')).toEqual(['all', host, category, levelFilter(2)]);
     expect(filters.get('journey-pois-first-hover')).toEqual(['all', category, levelFilter(2)]);
   });
@@ -78,8 +78,8 @@ describe('MapLayerFilterService#pinLayers', () => {
       'journey-pois-first': ['all', anyFilter, notFilter],
       'journey-pois-first-hover': anyFilter,
     });
-    service.setLevelFilter(1);
-    service.setLevelFilter(3);
+    service.setPinLevelFilter(1);
+    service.setPinLevelFilter(3);
     expect(filters.get('journey-pois-first')).toEqual([
       'all',
       anyFilter,
@@ -89,9 +89,35 @@ describe('MapLayerFilterService#pinLayers', () => {
     expect(filters.get('journey-pois-first-hover')).toEqual(['all', anyFilter, levelFilter(3)]);
   });
 
+  it('should remove only the level and legacy conditions for an undefined level and add it again later', () => {
+    const category = ['in', ['get', 'subCategory'], ['literal', ['atm']]];
+    const host = ['>', ['get', 'floor'], 2];
+    setupMap({
+      'journey-pois-first': ['all', host, category, levelFilter(1)],
+      'journey-pois-first-hover': ['all', ['in', 'subCategory', 'park_rail'], levelFilter(1)],
+    });
+    service.setPinLevelFilter(undefined);
+    expect(filters.get('journey-pois-first')).toEqual(['all', host, category]);
+    expect(filters.get('journey-pois-first-hover')).toBeNull();
+
+    service.setPinLevelFilter(3);
+    expect(filters.get('journey-pois-first')).toEqual(['all', host, category, levelFilter(3)]);
+    expect(filters.get('journey-pois-first-hover')).toEqual(levelFilter(3));
+  });
+
+  it('should not change the pin layers when setting the level filter of the level layers', () => {
+    setupMap({
+      'journey-pois-first': ['in', 'subCategory', 'park_rail'],
+      'journey-pois-first-hover': undefined,
+    });
+    service.setLevelFilter(1);
+    expect(filters.get('journey-pois-first')).toEqual(['in', 'subCategory', 'park_rail']);
+    expect(filters.get('journey-pois-first-hover')).toBeUndefined();
+  });
+
   it('should skip pin layers that are not part of the style', () => {
     setupMap({}, ['journey-pois-first']);
-    service.setLevelFilter(1);
+    service.setPinLevelFilter(1);
     expect(filters.get('journey-pois-first')).toEqual(levelFilter(1));
     expect(filters.has('journey-pois-first-hover')).toBeFalse();
   });
@@ -120,15 +146,15 @@ describe('MapLayerFilterService#pinLayers', () => {
       ['literal', categories],
     ];
 
-    service.setLevelFilter(1);
+    service.setPinLevelFilter(1);
     poiService.updatePoiVisibility(map, true, { categories: ['atm'] });
     pinLayerIds.forEach((layerId) =>
       expect(filters.get(layerId)).toEqual(['all', levelFilter(1), categoryFilter('atm')]),
     );
 
-    service.setLevelFilter(-1);
+    service.setPinLevelFilter(-1);
     poiService.updatePoiVisibility(map, true, { categories: ['bakery'] });
-    service.setLevelFilter(0);
+    service.setPinLevelFilter(0);
     pinLayerIds.forEach((layerId) =>
       expect(filters.get(layerId)).toEqual(['all', categoryFilter('bakery'), levelFilter(0)]),
     );
@@ -138,7 +164,7 @@ describe('MapLayerFilterService#pinLayers', () => {
       expect(filters.get(layerId)).toEqual(levelFilter(0));
       expect(visibility.get(layerId)).toBe('none');
     });
-    service.setLevelFilter(2);
+    service.setPinLevelFilter(2);
     pinLayerIds.forEach((layerId) => expect(filters.get(layerId)).toEqual(levelFilter(2)));
   });
 });

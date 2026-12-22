@@ -3,7 +3,7 @@ import { provideCheckNoChangesConfig } from '@angular/core';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Map as MaplibreMap, Style } from 'maplibre-gl';
-import { asyncScheduler, Observable, of, scheduled } from 'rxjs';
+import { asyncScheduler, BehaviorSubject, Observable, of, scheduled } from 'rxjs';
 
 import { SbbLevelSwitcher } from './components/level-switch/services/level-switcher';
 import { SbbMapLayerFilter } from './components/level-switch/services/map-layer-filter';
@@ -237,13 +237,43 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
       getLayer: () => undefined,
     } as unknown as MaplibreMap);
 
-    layerFilter.setLevelFilter(1);
+    layerFilter.setPinLevelFilter(1);
 
     ['journey-pois-first', 'journey-pois-first-hover'].forEach((layer) =>
       expect(JSON.stringify(style.getFilter(layer))).toBe(JSON.stringify(levelFilter)),
     );
     expect(errors).toEqual([]);
   });
+
+  it('should apply the pin level condition only in 3D mode', fakeAsync(() => {
+    const layers = ['journey-pois-first', 'journey-pois-first-hover'];
+    const levelFilter = ['==', ['case', ['has', 'level'], ['get', 'level'], 0], 2];
+    const expectFilters = (expected: unknown) =>
+      layers.forEach((layer) =>
+        expect(JSON.stringify(map.getFilter(layer))).toBe(JSON.stringify(expected)),
+      );
+    const map = setupPoiMap(undefined, 2);
+    tick(500); // _executeWhenMapStyleLoaded delays its callback by 500 ms
+    const setLevelSwitch = (levelSwitch: boolean) => {
+      fixture.componentRef.setInput('uiOptions', { levelSwitch });
+      fixture.detectChanges();
+    };
+
+    // 3D: level selected and levelSwitch enabled (default).
+    expectFilters(levelFilter);
+
+    setSelectedLevel(undefined);
+    expectFilters(null);
+
+    setSelectedLevel(2);
+    expectFilters(levelFilter);
+
+    setLevelSwitch(false);
+    expectFilters(null);
+
+    setLevelSwitch(true);
+    expectFilters(levelFilter);
+  }));
 
   it('should keep Webshop filters on both pin layers after a delayed update', async () => {
     const { style, errors } = await setupValidatingStyle();
@@ -427,21 +457,21 @@ const setupValidatingStyle = async (): Promise<{ style: Style; errors: Error[] }
   return { style, errors };
 };
 
-const setupPoiMap = (validatingMap?: Style): PoiTestMap => {
+const setupPoiMap = (validatingMap?: Style, initialLevel?: number): PoiTestMap => {
   const map = createPoiTestMap(validatingMap);
   configureTestingModule(map);
-  TestBed.overrideProvider(SbbLevelSwitcher, {
-    useValue: {
-      selectedLevel$: of(undefined),
-      visibleLevels$: of([]),
-      selectedLevel: undefined,
-      visibleLevels: [],
-      changeDetectionEmitter: of(),
-      onInit: () => {},
-      destroy: () => {},
-      switchLevel: () => {},
-    },
-  });
+  levelSwitcherMock = {
+    selectedLevel$: new BehaviorSubject<number | undefined>(initialLevel),
+    visibleLevels$: of([]),
+    selectedLevel: initialLevel,
+    visibleLevels: [],
+    changeDetectionEmitter: of(),
+    onInit: (initMap: MaplibreMap) =>
+      fixture.debugElement.injector.get(SbbMapLayerFilter).setMap(initMap),
+    destroy: () => {},
+    switchLevel: () => {},
+  };
+  TestBed.overrideProvider(SbbLevelSwitcher, { useValue: levelSwitcherMock });
   TestBed.overrideComponent(SbbJourneyMaps, { set: { template: '<div #map></div>' } });
 
   fixture = TestBed.createComponent(SbbJourneyMaps);
@@ -451,6 +481,16 @@ const setupPoiMap = (validatingMap?: Style): PoiTestMap => {
   const poiTestMap = map as PoiTestMap;
   poiTestMap.triggerStyleData();
   return poiTestMap;
+};
+
+let levelSwitcherMock: Record<string, any> & {
+  selectedLevel$: BehaviorSubject<number | undefined>;
+  selectedLevel: number | undefined;
+};
+
+const setSelectedLevel = (level: number | undefined): void => {
+  levelSwitcherMock.selectedLevel = level;
+  levelSwitcherMock.selectedLevel$.next(level);
 };
 
 const setPoiOptions = (poiOptions: any): void => {
@@ -541,5 +581,7 @@ const createPoiTestMap = (validatingMap?: Style): PoiTestMap => {
     getBearing: () => 0,
     getPitch: () => 0,
     getZoom: () => 10,
+    getMinZoom: () => 0,
+    getMaxZoom: () => 22,
   } as unknown as PoiTestMap;
 };

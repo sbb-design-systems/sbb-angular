@@ -52,17 +52,18 @@ export class SbbMapLayerFilter {
       }
     });
 
-    this._setPinLayersLevelFilter(level);
     this._setLayerVisibility('rokas_background_mask', level < 0);
   }
 
   /**
    * The highlighted pin layers are not marked as level layers in the style
-   * and do not contain a level condition. Add or replace it explicitly.
-   * The style's legacy category condition is removed too: a legacy-syntax child would turn the
-   * combined `all` filter into a legacy filter that rejects the level expression.
+   * and do not contain a level condition. In 3D mode (`level` is a number) the level condition is
+   * added or replaced. In 2D mode (`level` is `undefined`) the SDK level condition is removed, so
+   * the pins show all levels like the 2D POI layers. Host and category conditions are kept.
+   * The style's legacy category condition is removed in both cases: a legacy-syntax child would
+   * turn the combined `all` filter into a legacy filter that rejects the level expression.
    */
-  private _setPinLayersLevelFilter(level: number): void {
+  setPinLevelFilter(level: number | undefined): void {
     const existingLayerIds = this._map.getStyle().layers?.map((layer) => layer.id) ?? [];
     [SBB_POI_FIRST_LAYER, SBB_POI_FIRST_HOVER_LAYER]
       .filter((layerId) => existingLayerIds.includes(layerId))
@@ -71,7 +72,7 @@ export class SbbMapLayerFilter {
           this._map.getFilter(layerId) ?? undefined,
           (condition) =>
             isPoiLevelCondition(condition) || isLegacyStyleCategoryCondition(condition),
-          buildPoiLevelCondition(level),
+          level === undefined ? undefined : buildPoiLevelCondition(level),
         );
         this._map.setFilter(layerId, newFilter);
       });
