@@ -194,6 +194,37 @@ describe('JourneyMapsClientComponent#poiPinFilters', () => {
     expect(map.getVisibility('journey-pois-first-hover')).toBe('visible');
   });
 
+  it('should preserve the level condition on both pin layers across category updates', () => {
+    const map = setupPoiMap();
+    const layers = ['journey-pois-first', 'journey-pois-first-hover'];
+    const levelFilter = ['==', ['case', ['has', 'level'], ['get', 'level'], 0], 2];
+    layers.forEach((layer) => map.setFilter(layer, levelFilter as any));
+
+    setPoiOptions({ categories: ['atm'] });
+    layers.forEach((layer) =>
+      expect(JSON.stringify(map.getFilter(layer))).toBe(
+        JSON.stringify(['all', levelFilter, ['in', ['get', 'subCategory'], ['literal', ['atm']]]]),
+      ),
+    );
+
+    setPoiOptions({ categories: [] });
+    layers.forEach((layer) => {
+      expect(JSON.stringify(map.getFilter(layer))).toBe(JSON.stringify(levelFilter));
+      expect(map.getVisibility(layer)).toBe('none');
+    });
+
+    setPoiOptions({ categories: ['bakery'] });
+    layers.forEach((layer) =>
+      expect(JSON.stringify(map.getFilter(layer))).toBe(
+        JSON.stringify([
+          'all',
+          levelFilter,
+          ['in', ['get', 'subCategory'], ['literal', ['bakery']]],
+        ]),
+      ),
+    );
+  });
+
   it('should keep Webshop filters on both pin layers after a delayed update', async () => {
     const { style, errors } = await setupValidatingStyle();
     const map = setupPoiMap(style);

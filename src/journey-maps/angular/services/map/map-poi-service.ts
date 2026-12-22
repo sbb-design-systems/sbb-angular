@@ -19,6 +19,7 @@ import {
   SBB_POI_THIRD_3D_LAYER,
 } from '../constants';
 
+import { replaceFilterCondition } from './util/filter-condition-util';
 import { isV3Style } from './util/style-version-lookup';
 
 /**
@@ -206,22 +207,11 @@ export class SbbMapPoiService {
           ['literal', categories],
         ]) as FilterSpecification)
       : undefined;
-    const hasCurrentFilter = currentFilter !== null && currentFilter !== undefined;
-    const filters = !hasCurrentFilter
-      ? []
-      : Array.isArray(currentFilter) && currentFilter[0] === 'all'
-        ? currentFilter.slice(1).filter((filter) => !this._isPoiCategoryFilter(filter))
-        : this._isPoiCategoryFilter(currentFilter)
-          ? []
-          : [currentFilter];
-
-    if (categoryFilter) {
-      filters.push(categoryFilter);
-    }
-
-    return filters.length > 1
-      ? (['all', ...filters] as FilterSpecification)
-      : ((filters[0] as FilterSpecification | undefined) ?? null);
+    return replaceFilterCondition(
+      currentFilter,
+      (condition) => this._isPoiCategoryFilter(condition),
+      categoryFilter,
+    );
   }
 
   /**
